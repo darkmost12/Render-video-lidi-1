@@ -1,1 +1,22 @@
-
+name: Render
+on: [push, workflow_dispatch]
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |
+          unzip -o render.zip -d film
+          cd film
+          mkdir -p public/audio public/fonts out
+          for f in assets-b64/*.b64; do n=$(basename "$f" .b64); case "$n" in *.mp3|*.m4a) base64 -d "$f" > public/audio/$n;; *) base64 -d "$f" > public/fonts/$n;; esac; done
+          for b in Baloo2-Var.ttf suara.m4a vo-1.mp3; do cat assets-b64/$b.b64.part* | base64 -d > /tmp/$b; case "$b" in *.mp3|*.m4a) mv /tmp/$b public/audio/$b;; *) mv /tmp/$b public/fonts/$b;; esac; done
+          npm ci --ignore-scripts
+          GL=swangle npx remotion render src/index.ts CucuKakekFinal out/video.mp4 --concurrency=4 --gl=swangle --timeout=240000
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ffmpeg -y -i out/video.mp4 -itsoffset 0.4 -i public/audio/suara.m4a -map 0:v -map 1:a -c:v copy -c:a aac -shortest -movflags +faststart out/cucu-kakek-salim-bagian-1-lidi.mp4
+      - uses: actions/upload-artifact@v4
+        with: {name: hasil-render, path: film/out/cucu-kakek-salim-bagian-1-lidi.mp4}
