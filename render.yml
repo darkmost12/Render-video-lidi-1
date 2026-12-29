@@ -1,0 +1,50 @@
+name: Render Cucu Kakek Salim Bagian 1
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Decode audio and fonts
+        run: |
+          mkdir -p public/audio public/fonts out
+          for f in assets-b64/*.b64; do
+            name=$(basename "$f" .b64)
+            case "$name" in
+              *.mp3|*.m4a) base64 -d "$f" > "public/audio/$name" ;;
+              *) base64 -d "$f" > "public/fonts/$name" ;;
+            esac
+          done
+          for base in Baloo2-Var.ttf suara.m4a vo-1.mp3; do
+            cat assets-b64/$base.b64.part* | base64 -d > /tmp/$base
+            case "$base" in
+              *.mp3|*.m4a) mv /tmp/$base public/audio/$base ;;
+              *) mv /tmp/$base public/fonts/$base ;;
+            esac
+          done
+          ls -lh public/audio public/fonts
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Render final
+        env:
+          GL: swangle
+        run: |
+          npx remotion render src/index.ts CucuKakekFinal out/video-saja.mp4 --concurrency=4 --gl=swangle --timeout=240000
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ffmpeg -y -i out/video-saja.mp4 -itsoffset 0.4 -i public/audio/suara.m4a -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart out/cucu-kakek-salim-bagian-1-lidi_1080x1920.mp4
+          rm out/video-saja.mp4
+          ls -lh out/
+      - name: Upload MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: cucu-kakek-salim-bagian-1-lidi
+          path: out/*.mp4
+          retention-days: 14
